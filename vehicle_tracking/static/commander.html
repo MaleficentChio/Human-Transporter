@@ -1,0 +1,1049 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Fleet Commander Console</title>
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css"
+    >
+    <style>
+      :root {
+        --bg: #f2efe8;
+        --panel: #fffaf2;
+        --ink: #182126;
+        --muted: #65727d;
+        --accent: #c85c3d;
+        --accent-2: #1c7c7d;
+        --line: #dbcdb5;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        font-family: Georgia, "Times New Roman", serif;
+        color: var(--ink);
+        background:
+          radial-gradient(circle at top left, rgba(200, 92, 61, 0.12), transparent 28%),
+          radial-gradient(circle at top right, rgba(28, 124, 125, 0.12), transparent 24%),
+          linear-gradient(180deg, #f8f3ea, var(--bg));
+      }
+
+      main {
+        max-width: 1280px;
+        margin: 0 auto;
+        padding: 28px 18px 60px;
+      }
+
+      h1, h2 {
+        margin: 0 0 12px;
+      }
+
+      p {
+        margin: 0;
+        color: var(--muted);
+      }
+
+      .hero,
+      .card,
+      .panel {
+        background: rgba(255, 250, 242, 0.92);
+        border: 1px solid var(--line);
+        border-radius: 22px;
+        box-shadow: 0 12px 28px rgba(24, 33, 38, 0.06);
+      }
+
+      .hero {
+        display: grid;
+        gap: 18px;
+        padding: 24px;
+      }
+
+      .grid {
+        display: grid;
+        gap: 18px;
+        margin-top: 18px;
+      }
+
+      .cards {
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      }
+
+      .workspace {
+        grid-template-columns: minmax(320px, 420px) minmax(0, 1fr);
+        align-items: start;
+      }
+
+      .card, .panel {
+        padding: 18px;
+      }
+
+      .kpi {
+        font-size: 2rem;
+        margin-top: 10px;
+      }
+
+      form {
+        display: grid;
+        gap: 10px;
+      }
+
+      input, select, button, textarea {
+        width: 100%;
+        padding: 10px 12px;
+        border-radius: 12px;
+        border: 1px solid var(--line);
+        font: inherit;
+        background: white;
+      }
+
+      button {
+        cursor: pointer;
+        border: none;
+        background: linear-gradient(135deg, var(--accent), #df8c58);
+        color: white;
+        font-weight: 700;
+      }
+
+      button.secondary {
+        background: linear-gradient(135deg, var(--accent-2), #2f9d93);
+      }
+
+      .button-row {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      .status {
+        min-height: 24px;
+        margin-top: 10px;
+        color: var(--accent-2);
+        font-weight: 700;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.95rem;
+      }
+
+      th, td {
+        padding: 10px 8px;
+        border-bottom: 1px solid var(--line);
+        text-align: left;
+        vertical-align: top;
+      }
+
+      tbody tr {
+        cursor: pointer;
+      }
+
+      tbody tr:hover,
+      tbody tr.is-selected {
+        background: rgba(200, 92, 61, 0.09);
+      }
+
+      .mono {
+        font-family: "SFMono-Regular", Consolas, monospace;
+        font-size: 0.85rem;
+      }
+
+      .sidebar {
+        display: grid;
+        gap: 18px;
+      }
+
+      .map-shell {
+        display: grid;
+        gap: 14px;
+      }
+
+      #grab-map {
+        min-height: 640px;
+        border-radius: 18px;
+        overflow: hidden;
+        border: 1px solid var(--line);
+      }
+
+      .map-meta {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        font-size: 0.95rem;
+      }
+
+      .event-log {
+        display: grid;
+        gap: 8px;
+        font-size: 0.9rem;
+      }
+
+      .badge {
+        display: inline-block;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 0.78rem;
+        font-weight: 700;
+      }
+
+      .badge.info {
+        background: rgba(28, 124, 125, 0.14);
+        color: #1c7c7d;
+      }
+
+      .badge.warning {
+        background: rgba(200, 92, 61, 0.14);
+        color: #c85c3d;
+      }
+
+      .badge.critical {
+        background: rgba(141, 47, 54, 0.14);
+        color: #8d2f36;
+      }
+
+      @media (max-width: 980px) {
+        .workspace {
+          grid-template-columns: 1fr;
+        }
+
+        #grab-map {
+          min-height: 460px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <section class="hero">
+        <div>
+          <h1>Fleet Commander Console</h1>
+          <p>Grab Maps is wired into this MVP through backend proxies for map style, tiles, and routing.</p>
+        </div>
+        <div class="button-row">
+          <button id="register-btn">Register Commander</button>
+          <button class="secondary" id="login-btn">Log In</button>
+          <button id="seed-btn">Seed Demo Fleet</button>
+          <button class="secondary" id="refresh-btn">Refresh Dashboard</button>
+        </div>
+        <div class="status" id="status-text">No active session yet.</div>
+      </section>
+
+      <section class="grid cards">
+        <article class="card"><h2>Bookings</h2><div class="kpi" id="bookings-total">0</div><p>Total bookings</p></article>
+        <article class="card"><h2>Assigned</h2><div class="kpi" id="bookings-assigned">0</div><p>Assigned or arriving</p></article>
+        <article class="card"><h2>Vehicles</h2><div class="kpi" id="vehicles-available">0</div><p>Currently available</p></article>
+        <article class="card"><h2>Drivers</h2><div class="kpi" id="drivers-online">0</div><p>Online now</p></article>
+        <article class="card"><h2>Open Alerts</h2><div class="kpi" id="alerts-open">0</div><p>Operational issues to review</p></article>
+      </section>
+
+      <section class="grid workspace">
+        <div class="sidebar">
+          <article class="panel">
+            <h2>Create Booking</h2>
+            <form id="booking-form">
+              <input name="requester_name" value="Jamie" placeholder="Requester name" required>
+              <select name="requester_type">
+                <option value="customer">Customer</option>
+                <option value="employee">Employee</option>
+              </select>
+              <select name="vehicle_type">
+                <option value="car">Car</option>
+                <option value="motorcycle">Motorcycle</option>
+                <option value="bicycle">Bicycle</option>
+              </select>
+              <input name="pickup_postal_code" value="018906" placeholder="Pickup postal code" required>
+              <input name="dropoff_postal_code" value="018916" placeholder="Dropoff postal code" required>
+              <textarea name="notes" placeholder="Operational notes"></textarea>
+              <button type="submit">Create Booking</button>
+            </form>
+          </article>
+
+          <article class="panel">
+            <h2>Fleet Registry</h2>
+            <form id="vehicle-form">
+              <input name="label" placeholder="Vehicle label" required>
+              <select name="vehicle_type">
+                <option value="car">Car</option>
+                <option value="motorcycle">Motorcycle</option>
+                <option value="bicycle">Bicycle</option>
+              </select>
+              <button type="submit">Add Vehicle</button>
+            </form>
+            <form id="driver-form" style="margin-top:12px;">
+              <input name="name" placeholder="Driver name" required>
+              <input name="phone" placeholder="Driver phone" required>
+              <select name="assigned_vehicle_id" id="driver-vehicle-select"></select>
+              <select name="eligible_vehicle_type">
+                <option value="car">Car</option>
+                <option value="motorcycle">Motorcycle</option>
+                <option value="bicycle">Bicycle</option>
+              </select>
+              <button class="secondary" type="submit">Add Driver</button>
+            </form>
+          </article>
+
+          <article class="panel">
+            <h2>Bookings</h2>
+            <table>
+              <thead>
+                <tr><th>ID</th><th>Status</th><th>Vehicle</th><th>Trip</th></tr>
+              </thead>
+              <tbody id="bookings-table"></tbody>
+            </table>
+          </article>
+
+          <article class="panel">
+            <h2>Dispatch Control</h2>
+            <p id="dispatch-booking-meta">Select a booking to manage reassignment or cancellation.</p>
+            <select id="candidate-driver-select">
+              <option value="">No alternate drivers loaded</option>
+            </select>
+            <div class="button-row" style="margin-top:10px;">
+              <button id="reassign-btn" type="button">Manual Reassign</button>
+              <button class="secondary" id="cancel-booking-btn" type="button">Cancel Booking</button>
+            </div>
+          </article>
+
+          <article class="panel">
+            <h2>Alerts</h2>
+            <div class="button-row" style="margin-bottom:10px;">
+              <select id="alert-status-filter">
+                <option value="open">Open Alerts</option>
+                <option value="all">All Alerts</option>
+              </select>
+              <select id="alert-level-filter">
+                <option value="all">All Levels</option>
+                <option value="critical">Critical</option>
+                <option value="warning">Warning</option>
+                <option value="info">Info</option>
+              </select>
+            </div>
+            <table>
+              <thead>
+                <tr><th>Level</th><th>Message</th><th>Action</th></tr>
+              </thead>
+              <tbody id="alerts-table"></tbody>
+            </table>
+          </article>
+
+          <article class="panel">
+            <h2>Fleet Snapshot</h2>
+            <table>
+              <thead>
+                <tr><th>Vehicle</th><th>Status</th><th>Driver</th></tr>
+              </thead>
+              <tbody id="fleet-table"></tbody>
+            </table>
+          </article>
+        </div>
+
+        <article class="panel map-shell">
+          <div>
+            <h2>Live Fleet Map</h2>
+            <p id="map-caption">Seed the fleet and select a booking to view the Grab route.</p>
+          </div>
+          <div id="grab-map"></div>
+          <div class="map-meta">
+            <div id="route-summary">No route selected.</div>
+            <div id="vehicle-summary">No live vehicles loaded yet.</div>
+          </div>
+          <div class="button-row">
+            <button id="replay-trip-btn" type="button">Replay Selected Trip</button>
+            <button class="secondary" id="stop-replay-btn" type="button">Stop Replay</button>
+          </div>
+          <div class="event-log" id="trip-event-log">Trip replay events will appear here.</div>
+        </article>
+      </section>
+    </main>
+
+    <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+    <script>
+      const state = {
+        token: window.localStorage.getItem("fleetCommanderToken") || "",
+        commanderEmail: "ops@example.com",
+        commanderPassword: "secret123",
+        map: null,
+        bookings: [],
+        alerts: [],
+        vehicles: [],
+        drivers: [],
+        markers: [],
+        selectedBookingId: null,
+        replayMarker: null,
+        replayTimer: null,
+        alertStatusFilter: "open",
+        alertLevelFilter: "all"
+      };
+
+      const statusText = document.getElementById("status-text");
+      const routeSummary = document.getElementById("route-summary");
+      const vehicleSummary = document.getElementById("vehicle-summary");
+      const mapCaption = document.getElementById("map-caption");
+      const dispatchBookingMeta = document.getElementById("dispatch-booking-meta");
+      const candidateDriverSelect = document.getElementById("candidate-driver-select");
+      const tripEventLog = document.getElementById("trip-event-log");
+      const driverVehicleSelect = document.getElementById("driver-vehicle-select");
+
+      function setStatus(message, isError = false) {
+        statusText.textContent = message;
+        statusText.style.color = isError ? "#a33d2b" : "#1c7c7d";
+      }
+
+      async function api(path, options = {}) {
+        const headers = Object.assign(
+          { "Content-Type": "application/json" },
+          options.headers || {}
+        );
+
+        if (state.token) {
+          headers["X-Auth-Token"] = state.token;
+        }
+
+        const response = await fetch(path, { ...options, headers });
+        const contentType = response.headers.get("Content-Type") || "";
+        const payload = contentType.includes("application/json")
+          ? await response.json()
+          : await response.text();
+
+        if (!response.ok) {
+          throw new Error(payload.error || payload || "Request failed");
+        }
+        return payload;
+      }
+
+      function ensureMap() {
+        if (state.map) {
+          return;
+        }
+
+        state.map = new maplibregl.Map({
+          container: "grab-map",
+          style: "/grab/style.json",
+          center: [103.8198, 1.3521],
+          zoom: 11
+        });
+
+        state.map.addControl(new maplibregl.NavigationControl(), "top-right");
+        state.map.on("load", () => {
+          if (!state.map.getSource("route")) {
+            state.map.addSource("route", {
+              type: "geojson",
+              data: { type: "FeatureCollection", features: [] }
+            });
+            state.map.addLayer({
+              id: "route-line",
+              type: "line",
+              source: "route",
+              paint: {
+                "line-color": "#c85c3d",
+                "line-width": 6,
+                "line-opacity": 0.85
+              }
+            });
+          }
+          if (!state.map.getSource("replay")) {
+            state.map.addSource("replay", {
+              type: "geojson",
+              data: { type: "FeatureCollection", features: [] }
+            });
+            state.map.addLayer({
+              id: "replay-line",
+              type: "line",
+              source: "replay",
+              paint: {
+                "line-color": "#1c7c7d",
+                "line-width": 4,
+                "line-dasharray": [1, 1.5],
+                "line-opacity": 0.75
+              }
+            });
+          }
+        });
+      }
+
+      function applyGrabStatus(grabStatus) {
+        if (grabStatus.status === "ok") {
+          mapCaption.textContent = "Grab Maps is live. Select a booking to draw the route.";
+          return;
+        }
+
+        if (grabStatus.status === "fallback") {
+          mapCaption.textContent = "Grab Maps basemap is temporarily unavailable. The app is using a fallback map right now.";
+          return;
+        }
+
+        if (grabStatus.status === "not_configured") {
+          mapCaption.textContent = "Grab Maps is not configured yet.";
+          return;
+        }
+
+        mapCaption.textContent = "Map provider status is temporarily unavailable.";
+      }
+
+      async function registerCommander() {
+        await api("/auth/register", {
+          method: "POST",
+          body: JSON.stringify({
+            email: state.commanderEmail,
+            password: state.commanderPassword,
+            role: "fleet_commander",
+            display_name: "Ops Commander"
+          })
+        });
+        setStatus("Commander account registered. You can log in now.");
+      }
+
+      async function loginCommander() {
+        const payload = await api("/auth/login", {
+          method: "POST",
+          body: JSON.stringify({
+            email: state.commanderEmail,
+            password: state.commanderPassword
+          })
+        });
+        state.token = payload.token;
+        window.localStorage.setItem("fleetCommanderToken", state.token);
+        setStatus(`Logged in as ${payload.user.display_name}.`);
+      }
+
+      async function seedFleet() {
+        await api("/seed", { method: "POST" });
+        setStatus("Demo fleet seeded.");
+        await refreshDashboard();
+      }
+
+      async function refreshDashboard() {
+        ensureMap();
+
+        const [summary, bookings, liveMap, vehicles, drivers] = await Promise.all([
+          api("/dashboard/summary"),
+          api("/bookings"),
+          api("/dashboard/live-map"),
+          api("/vehicles"),
+          api("/drivers"),
+        ]);
+        const alerts = await api("/alerts");
+        const grabStatus = await api("/grab/status");
+
+        state.bookings = bookings.items;
+        state.alerts = alerts.items;
+        state.vehicles = vehicles.items;
+        state.drivers = drivers.items;
+
+        document.getElementById("bookings-total").textContent = summary.bookings.total;
+        document.getElementById("bookings-assigned").textContent = summary.bookings.assigned;
+        document.getElementById("vehicles-available").textContent = summary.vehicles.available;
+        document.getElementById("drivers-online").textContent = summary.drivers.online;
+        document.getElementById("alerts-open").textContent = summary.alerts.open;
+        vehicleSummary.textContent = `${liveMap.items.filter((item) => item.location).length} live vehicles plotted on Grab Maps.`;
+        applyGrabStatus(grabStatus);
+
+        renderBookings();
+        renderAlerts();
+        renderFleetRegistry();
+        renderFleetMarkers(liveMap.items);
+
+        if (state.selectedBookingId) {
+          const selected = state.bookings.find((booking) => booking.id === state.selectedBookingId);
+          if (selected) {
+            await loadDispatchCandidates(selected.id);
+            await showBookingRoute(selected.id);
+          }
+        } else {
+          resetDispatchControls();
+        }
+      }
+
+      function resetDispatchControls() {
+        dispatchBookingMeta.textContent = "Select a booking to manage reassignment or cancellation.";
+        candidateDriverSelect.innerHTML = "<option value=''>No alternate drivers loaded</option>";
+      }
+
+      function stopReplay(resetMessage = true) {
+        if (state.replayTimer) {
+          window.clearInterval(state.replayTimer);
+          state.replayTimer = null;
+        }
+        if (state.replayMarker) {
+          state.replayMarker.remove();
+          state.replayMarker = null;
+        }
+        const source = state.map && state.map.getSource("replay");
+        if (source) {
+          source.setData({ type: "FeatureCollection", features: [] });
+        }
+        if (resetMessage) {
+          tripEventLog.textContent = "Trip replay events will appear here.";
+        }
+      }
+
+      function renderAlerts() {
+        const rows = state.alerts
+          .filter((alert) => {
+            if (state.alertStatusFilter === "open" && alert.resolved_at) {
+              return false;
+            }
+            if (state.alertLevelFilter !== "all" && alert.level !== state.alertLevelFilter) {
+              return false;
+            }
+            return true;
+          })
+          .map((alert) => {
+          const action = alert.resolved_at
+            ? "<span>Resolved</span>"
+            : `<button data-resolve-alert="${alert.id}">Resolve</button>`;
+          return `
+            <tr>
+              <td><span class="badge ${alert.level}">${alert.level}</span></td>
+              <td>${alert.message}</td>
+              <td>${action}</td>
+            </tr>
+          `;
+        }).join("");
+
+        const tableBody = document.getElementById("alerts-table");
+        tableBody.innerHTML = rows || "<tr><td colspan='3'>No alerts yet.</td></tr>";
+        tableBody.querySelectorAll("[data-resolve-alert]").forEach((button) => {
+          button.addEventListener("click", async () => {
+            try {
+              await api(`/alerts/${button.dataset.resolveAlert}/resolve`, { method: "POST" });
+              await refreshDashboard();
+              setStatus("Alert resolved.");
+            } catch (error) {
+              setStatus(error.message, true);
+            }
+          });
+        });
+      }
+
+      function renderFleetRegistry() {
+        const vehicleOptions = state.vehicles.map((vehicle) => `
+          <option value="${vehicle.id}">${vehicle.label} • ${vehicle.vehicle_type} • ${vehicle.status}</option>
+        `).join("");
+        driverVehicleSelect.innerHTML = vehicleOptions || "<option value=''>Create a vehicle first</option>";
+
+        const rows = state.vehicles.map((vehicle) => {
+          const driver = state.drivers.find((item) => item.assigned_vehicle_id === vehicle.id);
+          return `
+            <tr>
+              <td>${vehicle.label} • ${vehicle.vehicle_type}</td>
+              <td>${vehicle.status}</td>
+              <td>${driver ? driver.name : "Unassigned"}</td>
+            </tr>
+          `;
+        }).join("");
+        document.getElementById("fleet-table").innerHTML = rows || "<tr><td colspan='3'>No fleet records yet.</td></tr>";
+      }
+
+      async function loadDispatchCandidates(bookingId) {
+        const booking = state.bookings.find((item) => item.id === bookingId);
+        if (!booking) {
+          resetDispatchControls();
+          return;
+        }
+
+        dispatchBookingMeta.textContent = `Selected booking ${booking.id.slice(-8)} • ${booking.status} • ${booking.vehicle_type}`;
+        if (["in_progress", "completed", "cancelled"].includes(booking.status)) {
+          candidateDriverSelect.innerHTML = "<option value=''>Reassignment is unavailable for this booking state</option>";
+          return;
+        }
+
+        const candidates = await api(`/bookings/${bookingId}/candidates`);
+        candidateDriverSelect.innerHTML = candidates.items.length
+          ? candidates.items.map((item) => `
+              <option value="${item.driver.id}">
+                ${item.driver.name} • ${item.vehicle.label} • ${item.distance_km} km
+              </option>
+            `).join("")
+          : "<option value=''>No alternate drivers available</option>";
+      }
+
+      function renderBookings() {
+        const rows = state.bookings.map((booking) => {
+          const tripId = booking.trip ? booking.trip.id : "unassigned";
+          const selectedClass = booking.id === state.selectedBookingId ? "is-selected" : "";
+          return `
+            <tr class="${selectedClass}" data-booking-id="${booking.id}">
+              <td class="mono">${booking.id.slice(-8)}</td>
+              <td>${booking.status}</td>
+              <td>${booking.vehicle_type}</td>
+              <td class="mono">${tripId === "unassigned" ? tripId : tripId.slice(-8)}</td>
+            </tr>
+          `;
+        }).join("");
+
+        const tableBody = document.getElementById("bookings-table");
+        tableBody.innerHTML = rows || "<tr><td colspan='4'>No bookings yet.</td></tr>";
+        tableBody.querySelectorAll("tr[data-booking-id]").forEach((row) => {
+          row.addEventListener("click", async () => {
+            state.selectedBookingId = row.dataset.bookingId;
+            renderBookings();
+            await loadDispatchCandidates(state.selectedBookingId);
+            await showBookingRoute(state.selectedBookingId);
+          });
+        });
+      }
+
+      function renderFleetMarkers(items) {
+        state.markers.forEach((marker) => marker.remove());
+        state.markers = [];
+
+        const bounds = new maplibregl.LngLatBounds();
+        let hasLocation = false;
+
+        for (const item of items) {
+          if (!item.location) {
+            continue;
+          }
+
+          hasLocation = true;
+          const marker = new maplibregl.Marker({ color: "#1c7c7d" })
+            .setLngLat([item.location.longitude, item.location.latitude])
+            .setPopup(
+              new maplibregl.Popup({ offset: 16 }).setHTML(`
+                <strong>${item.driver.name}</strong><br>
+                ${item.vehicle ? item.vehicle.label : "No vehicle"}<br>
+                ${item.vehicle ? item.vehicle.vehicle_type : "unknown"} / ${item.driver.availability}
+              `)
+            )
+            .addTo(state.map);
+          state.markers.push(marker);
+          bounds.extend([item.location.longitude, item.location.latitude]);
+        }
+
+        if (hasLocation && !state.selectedBookingId) {
+          state.map.fitBounds(bounds, { padding: 70, maxZoom: 13 });
+        }
+      }
+
+      async function showBookingRoute(bookingId) {
+        ensureMap();
+        const booking = state.bookings.find((item) => item.id === bookingId);
+        if (!booking) {
+          return;
+        }
+
+        let route;
+        try {
+          route = await api(`/grab/bookings/${bookingId}/route`);
+        } catch (error) {
+          routeSummary.textContent = "Grab route unavailable right now.";
+          mapCaption.textContent = "The basemap is still available, but Grab routing is temporarily unavailable.";
+          return;
+        }
+        const routeData = route.routes && route.routes[0];
+        if (!routeData || !routeData.geometry) {
+          routeSummary.textContent = "Route unavailable.";
+          return;
+        }
+
+        const coordinates = decodePolyline(routeData.geometry);
+        const geojson = {
+          type: "FeatureCollection",
+          features: [
+            {
+              type: "Feature",
+              geometry: {
+                type: "LineString",
+                coordinates
+              },
+              properties: {}
+            }
+          ]
+        };
+
+        const source = state.map.getSource("route");
+        if (source) {
+          source.setData(geojson);
+        }
+
+        const bounds = new maplibregl.LngLatBounds();
+        coordinates.forEach((coordinate) => bounds.extend(coordinate));
+        state.map.fitBounds(bounds, { padding: 70, maxZoom: 14 });
+
+        mapCaption.textContent = `Viewing ${booking.vehicle_type} route for booking ${booking.id.slice(-8)}.`;
+        routeSummary.textContent = `Distance ${Math.round(routeData.distance / 100) / 10} km, ETA ${Math.round(routeData.duration / 60)} min.`;
+      }
+
+      async function replaySelectedTrip() {
+        if (!state.selectedBookingId) {
+          throw new Error("Select a booking first.");
+        }
+
+        const booking = state.bookings.find((item) => item.id === state.selectedBookingId);
+        if (!booking || !booking.trip) {
+          throw new Error("The selected booking does not have a trip to replay.");
+        }
+
+        const history = await api(`/trips/${booking.trip.id}/history`);
+        if (!history.locations.length) {
+          throw new Error("No recorded trip locations are available yet.");
+        }
+
+        stopReplay(false);
+        const coordinates = history.locations.map((item) => [item.longitude, item.latitude]);
+        const source = state.map.getSource("replay");
+        if (source) {
+          source.setData({
+            type: "FeatureCollection",
+            features: [
+              {
+                type: "Feature",
+                geometry: { type: "LineString", coordinates },
+                properties: {}
+              }
+            ]
+          });
+        }
+
+        tripEventLog.innerHTML = history.events.length
+          ? history.events.map((event) => `<div><strong>${event.status}</strong> <span class="mono">${event.created_at}</span></div>`).join("")
+          : "No trip events recorded.";
+
+        const bounds = new maplibregl.LngLatBounds();
+        coordinates.forEach((coordinate) => bounds.extend(coordinate));
+        state.map.fitBounds(bounds, { padding: 70, maxZoom: 14 });
+
+        let index = 0;
+        state.replayMarker = new maplibregl.Marker({ color: "#c85c3d" })
+          .setLngLat(coordinates[0])
+          .addTo(state.map);
+        routeSummary.textContent = `Replay loaded with ${history.locations.length} recorded points.`;
+        mapCaption.textContent = `Replaying trip ${booking.trip.id.slice(-8)}.`;
+
+        state.replayTimer = window.setInterval(() => {
+          index += 1;
+          if (!state.replayMarker || index >= coordinates.length) {
+            stopReplay(false);
+            mapCaption.textContent = `Replay complete for trip ${booking.trip.id.slice(-8)}.`;
+            return;
+          }
+          state.replayMarker.setLngLat(coordinates[index]);
+        }, 800);
+      }
+
+      function decodePolyline(encoded, precision = 5) {
+        let index = 0;
+        let lat = 0;
+        let lng = 0;
+        const coordinates = [];
+        const factor = Math.pow(10, precision);
+
+        while (index < encoded.length) {
+          let result = 0;
+          let shift = 0;
+          let byte;
+          do {
+            byte = encoded.charCodeAt(index++) - 63;
+            result |= (byte & 0x1f) << shift;
+            shift += 5;
+          } while (byte >= 0x20);
+          const deltaLat = (result & 1) ? ~(result >> 1) : (result >> 1);
+          lat += deltaLat;
+
+          result = 0;
+          shift = 0;
+          do {
+            byte = encoded.charCodeAt(index++) - 63;
+            result |= (byte & 0x1f) << shift;
+            shift += 5;
+          } while (byte >= 0x20);
+          const deltaLng = (result & 1) ? ~(result >> 1) : (result >> 1);
+          lng += deltaLng;
+
+          coordinates.push([lng / factor, lat / factor]);
+        }
+
+        return coordinates;
+      }
+
+      async function createBooking(event) {
+        event.preventDefault();
+        const form = new FormData(event.target);
+        const payload = Object.fromEntries(form.entries());
+        const pickup = await api(`/postal-codes/${payload.pickup_postal_code}`);
+        const dropoff = await api(`/postal-codes/${payload.dropoff_postal_code}`);
+        payload.pickup_latitude = pickup.latitude;
+        payload.pickup_longitude = pickup.longitude;
+        payload.dropoff_latitude = dropoff.latitude;
+        payload.dropoff_longitude = dropoff.longitude;
+        payload.notes = payload.notes || `${pickup.place_name} to ${dropoff.place_name}`;
+
+        await api("/bookings", {
+          method: "POST",
+          body: JSON.stringify(payload)
+        });
+        setStatus("Booking created and dispatched.");
+        event.target.reset();
+        event.target.requester_name.value = "Jamie";
+        event.target.pickup_postal_code.value = "018906";
+        event.target.dropoff_postal_code.value = "018916";
+        await refreshDashboard();
+      }
+
+      async function createVehicle(event) {
+        event.preventDefault();
+        const payload = Object.fromEntries(new FormData(event.target).entries());
+        await api("/vehicles", {
+          method: "POST",
+          body: JSON.stringify(payload)
+        });
+        event.target.reset();
+        await refreshDashboard();
+        setStatus("Vehicle added to the fleet registry.");
+      }
+
+      async function createDriver(event) {
+        event.preventDefault();
+        const form = new FormData(event.target);
+        const payload = Object.fromEntries(form.entries());
+        payload.eligible_vehicle_types = [payload.eligible_vehicle_type];
+        delete payload.eligible_vehicle_type;
+        payload.availability = "online";
+        await api("/drivers", {
+          method: "POST",
+          body: JSON.stringify(payload)
+        });
+        event.target.reset();
+        await refreshDashboard();
+        setStatus("Driver added to the fleet registry.");
+      }
+
+      async function reassignSelectedBooking() {
+        if (!state.selectedBookingId) {
+          throw new Error("Select a booking first.");
+        }
+        if (!candidateDriverSelect.value) {
+          throw new Error("No alternate driver is selected.");
+        }
+
+        await api(`/bookings/${state.selectedBookingId}/reassign`, {
+          method: "POST",
+          body: JSON.stringify({ driver_id: candidateDriverSelect.value })
+        });
+        await refreshDashboard();
+        setStatus("Booking manually reassigned.");
+      }
+
+      async function cancelSelectedBooking() {
+        if (!state.selectedBookingId) {
+          throw new Error("Select a booking first.");
+        }
+
+        await api(`/bookings/${state.selectedBookingId}/cancel`, {
+          method: "POST"
+        });
+        await refreshDashboard();
+        setStatus("Booking cancelled.");
+      }
+
+      document.getElementById("register-btn").addEventListener("click", async () => {
+        try {
+          await registerCommander();
+        } catch (error) {
+          setStatus(error.message, true);
+        }
+      });
+
+      document.getElementById("login-btn").addEventListener("click", async () => {
+        try {
+          await loginCommander();
+          await refreshDashboard();
+        } catch (error) {
+          setStatus(error.message, true);
+        }
+      });
+
+      document.getElementById("seed-btn").addEventListener("click", async () => {
+        try {
+          await seedFleet();
+        } catch (error) {
+          setStatus(error.message, true);
+        }
+      });
+
+      document.getElementById("refresh-btn").addEventListener("click", async () => {
+        try {
+          await refreshDashboard();
+          setStatus("Dashboard refreshed.");
+        } catch (error) {
+          setStatus(error.message, true);
+        }
+      });
+
+      document.getElementById("booking-form").addEventListener("submit", async (event) => {
+        try {
+          await createBooking(event);
+        } catch (error) {
+          setStatus(error.message, true);
+        }
+      });
+      document.getElementById("vehicle-form").addEventListener("submit", async (event) => {
+        try {
+          await createVehicle(event);
+        } catch (error) {
+          setStatus(error.message, true);
+        }
+      });
+      document.getElementById("driver-form").addEventListener("submit", async (event) => {
+        try {
+          await createDriver(event);
+        } catch (error) {
+          setStatus(error.message, true);
+        }
+      });
+
+      document.getElementById("reassign-btn").addEventListener("click", async () => {
+        try {
+          await reassignSelectedBooking();
+        } catch (error) {
+          setStatus(error.message, true);
+        }
+      });
+
+      document.getElementById("cancel-booking-btn").addEventListener("click", async () => {
+        try {
+          await cancelSelectedBooking();
+        } catch (error) {
+          setStatus(error.message, true);
+        }
+      });
+
+      document.getElementById("replay-trip-btn").addEventListener("click", async () => {
+        try {
+          await replaySelectedTrip();
+        } catch (error) {
+          setStatus(error.message, true);
+        }
+      });
+
+      document.getElementById("stop-replay-btn").addEventListener("click", async () => {
+        stopReplay();
+        setStatus("Trip replay stopped.");
+      });
+
+      document.getElementById("alert-status-filter").addEventListener("change", (event) => {
+        state.alertStatusFilter = event.target.value;
+        renderAlerts();
+      });
+
+      document.getElementById("alert-level-filter").addEventListener("change", (event) => {
+        state.alertLevelFilter = event.target.value;
+        renderAlerts();
+      });
+
+      ensureMap();
+      if (state.token) {
+        refreshDashboard()
+          .then(() => setStatus("Existing session restored."))
+          .catch((error) => setStatus(error.message, true));
+      }
+    </script>
+  </body>
+</html>

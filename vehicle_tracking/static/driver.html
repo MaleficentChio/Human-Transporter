@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Driver Console</title>
+    <style>
+      :root {
+        --bg: #f3f5f6;
+        --panel: #ffffff;
+        --ink: #15212b;
+        --muted: #61717d;
+        --accent: #0f7c82;
+        --accent-2: #ea6c3d;
+        --line: #d7e0e6;
+      }
+
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+        color: var(--ink);
+        background:
+          radial-gradient(circle at top right, rgba(15, 124, 130, 0.12), transparent 24%),
+          linear-gradient(180deg, #fbfcfd, var(--bg));
+      }
+      main {
+        max-width: 1120px;
+        margin: 0 auto;
+        padding: 24px 16px 48px;
+      }
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 20px;
+        padding: 18px;
+        box-shadow: 0 16px 36px rgba(21, 33, 43, 0.08);
+      }
+      .hero, .grid { display: grid; gap: 16px; }
+      .hero { margin-bottom: 16px; }
+      .grid { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+      h1, h2, h3 { margin: 0 0 10px; }
+      p { margin: 0; color: var(--muted); }
+      button, input, select {
+        width: 100%;
+        padding: 10px 12px;
+        border-radius: 12px;
+        border: 1px solid var(--line);
+        font: inherit;
+      }
+      button {
+        background: linear-gradient(135deg, var(--accent), #22a4a7);
+        color: white;
+        font-weight: 700;
+        cursor: pointer;
+        border: none;
+      }
+      button.secondary { background: linear-gradient(135deg, var(--accent-2), #f08f58); }
+      .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+      .actions button { width: auto; min-width: 140px; }
+      .status {
+        min-height: 24px;
+        color: var(--accent);
+        font-weight: 700;
+      }
+      .metric {
+        font-size: 1.8rem;
+        margin-top: 8px;
+      }
+      .mono { font-family: Consolas, monospace; font-size: 0.88rem; }
+      .trip-card {
+        border: 1px dashed var(--line);
+        border-radius: 16px;
+        padding: 14px;
+        margin-top: 12px;
+        background: #f9fbfc;
+      }
+      .stack { display: grid; gap: 10px; }
+      .timeline { display: grid; gap: 8px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <section class="hero panel">
+        <div>
+          <h1>Vehicle Driver Console</h1>
+          <p>Use one of the seeded driver accounts after fleet seeding, for example `alicia.tan@driver.local` with password `secret123`.</p>
+        </div>
+        <div class="actions">
+          <button id="login-btn">Log In Driver</button>
+          <button class="secondary" id="refresh-btn">Refresh Driver View</button>
+          <button id="online-btn">Go Online</button>
+          <button class="secondary" id="offline-btn">Go Offline</button>
+        </div>
+        <div class="status" id="status-text">No driver session yet.</div>
+      </section>
+
+      <section class="grid">
+        <article class="panel">
+          <h2>Driver</h2>
+          <div class="metric" id="driver-name">Not logged in</div>
+          <p id="driver-meta">No driver profile loaded.</p>
+          <div class="trip-card">
+            <h3>Vehicle</h3>
+            <p id="vehicle-meta">No assigned vehicle yet.</p>
+          </div>
+        </article>
+
+        <article class="panel">
+          <h2>Current Trip</h2>
+          <p id="trip-summary">No active trip.</p>
+          <div class="trip-card">
+            <div id="booking-summary">Waiting for an assigned booking.</div>
+          </div>
+        </article>
+
+        <article class="panel stack">
+          <h2>Location Update</h2>
+          <input id="postal-code" value="018906" placeholder="Postal code">
+          <input id="accuracy" value="5" placeholder="Accuracy meters">
+          <button id="location-btn">Send Location</button>
+        </article>
+      </section>
+
+      <section class="panel" style="margin-top:16px;">
+        <h2>Trip Actions</h2>
+        <div class="actions">
+          <button data-status="driver_en_route">En Route</button>
+          <button class="secondary" data-status="arrived">Arrived</button>
+          <button data-status="in_progress">Start Trip</button>
+          <button class="secondary" data-status="completed">Complete Trip</button>
+        </div>
+      </section>
+
+      <section class="grid" style="margin-top:16px;">
+        <article class="panel stack">
+          <h2>Report Issue</h2>
+          <select id="issue-type">
+            <option value="issue_report">Issue Report</option>
+            <option value="sos">SOS</option>
+          </select>
+          <select id="issue-level">
+            <option value="warning">Warning</option>
+            <option value="critical">Critical</option>
+          </select>
+          <input id="issue-message" placeholder="Describe the issue">
+          <button id="issue-btn">Send Alert</button>
+        </article>
+
+        <article class="panel">
+          <h2>Recent Alerts</h2>
+          <div id="driver-alerts">No alerts for this driver yet.</div>
+        </article>
+      </section>
+
+      <section class="panel" style="margin-top:16px;">
+        <h2>Trip Timeline</h2>
+        <div class="timeline" id="trip-timeline">Trip events will appear here once a trip is assigned.</div>
+      </section>
+    </main>
+
+    <script>
+      const state = {
+        token: window.localStorage.getItem("driverToken") || "",
+        email: "alicia.tan@driver.local",
+        password: "secret123",
+        home: null
+      };
+
+      const statusText = document.getElementById("status-text");
+
+      function setStatus(message, isError = false) {
+        statusText.textContent = message;
+        statusText.style.color = isError ? "#b44b2c" : "#0f7c82";
+      }
+
+      function clearDriverSession() {
+        state.token = "";
+        window.localStorage.removeItem("driverToken");
+      }
+
+      async function api(path, options = {}) {
+        const headers = Object.assign(
+          { "Content-Type": "application/json" },
+          options.headers || {}
+        );
+        if (state.token && !headers["X-Auth-Token"]) {
+          headers["X-Auth-Token"] = state.token;
+        }
+        const response = await fetch(path, { ...options, headers });
+        const payload = await response.json();
+        if (!response.ok) {
+          throw new Error(payload.error || "Request failed");
+        }
+        return payload;
+      }
+
+      async function login() {
+        let payload;
+        try {
+          payload = await api("/auth/login", {
+            method: "POST",
+            body: JSON.stringify({ email: state.email, password: state.password })
+          });
+        } catch (error) {
+          if (String(error.message).includes("invalid email or password")) {
+            clearDriverSession();
+            await ensureDemoDriverAccount();
+            payload = await api("/auth/login", {
+              method: "POST",
+              body: JSON.stringify({ email: state.email, password: state.password })
+            });
+          } else {
+            throw error;
+          }
+        }
+        state.token = payload.token;
+        window.localStorage.setItem("driverToken", payload.token);
+        setStatus(`Logged in as ${payload.user.display_name}.`);
+      }
+
+      async function ensureDemoDriverAccount() {
+        try {
+          await api("/auth/register", {
+            method: "POST",
+            body: JSON.stringify({
+              email: "ops@example.com",
+              password: "secret123",
+              role: "fleet_commander",
+              display_name: "Ops Commander"
+            })
+          });
+        } catch (error) {
+          if (!String(error.message).includes("already registered")) {
+            throw error;
+          }
+        }
+
+        const commanderLogin = await api("/auth/login", {
+          method: "POST",
+          body: JSON.stringify({
+            email: "ops@example.com",
+            password: "secret123"
+          })
+        });
+        await api("/seed", {
+          method: "POST",
+          headers: {
+            "X-Auth-Token": commanderLogin.token
+          }
+        });
+      }
+
+      async function refreshHome() {
+        state.home = await api("/driver/me");
+        document.getElementById("driver-name").textContent = state.home.driver.name;
+        document.getElementById("driver-meta").textContent =
+          `${state.home.driver.availability} • ${state.home.user.email}`;
+
+        const vehicle = state.home.vehicle;
+        document.getElementById("vehicle-meta").textContent = vehicle
+          ? `${vehicle.label} • ${vehicle.vehicle_type} • ${vehicle.status}`
+          : "No assigned vehicle yet.";
+
+        if (state.home.active_trip) {
+          const trip = state.home.active_trip.trip;
+          const booking = state.home.active_trip.booking;
+          document.getElementById("trip-summary").textContent =
+            `Trip ${trip.id.slice(-8)} • ${trip.status}`;
+          document.getElementById("booking-summary").innerHTML = `
+            <div><strong>Pickup:</strong> ${booking.pickup_latitude}, ${booking.pickup_longitude}</div>
+            <div><strong>Dropoff:</strong> ${booking.dropoff_latitude}, ${booking.dropoff_longitude}</div>
+            <div><strong>Notes:</strong> ${booking.notes || "None"}</div>
+          `;
+        } else {
+          document.getElementById("trip-summary").textContent = "No active trip.";
+          document.getElementById("booking-summary").textContent = "Waiting for an assigned booking.";
+        }
+
+        const alerts = state.home.alerts || [];
+        document.getElementById("driver-alerts").innerHTML = alerts.length
+          ? alerts.slice(0, 5).map((alert) => `
+              <div class="trip-card">
+                <strong>${alert.level}</strong><br>
+                ${alert.message}<br>
+                <span class="mono">${alert.created_at}</span>
+              </div>
+            `).join("")
+          : "No alerts for this driver yet.";
+
+        if (state.home.active_trip && state.home.active_trip.trip) {
+          await renderTripTimeline(state.home.active_trip.trip.id);
+        } else {
+          document.getElementById("trip-timeline").textContent = "Trip events will appear here once a trip is assigned.";
+        }
+      }
+
+      async function renderTripTimeline(tripId) {
+        const history = await api(`/trips/${tripId}/history`);
+        const events = history.events || [];
+        document.getElementById("trip-timeline").innerHTML = events.length
+          ? events.map((event) => `
+              <div class="trip-card">
+                <strong>${event.status}</strong><br>
+                <span class="mono">${event.created_at}</span>
+              </div>
+            `).join("")
+          : "No trip events recorded yet.";
+      }
+
+      async function setAvailability(availability) {
+        await api("/driver/me/availability", {
+          method: "POST",
+          body: JSON.stringify({ availability })
+        });
+        await refreshHome();
+        setStatus(`Driver marked ${availability}.`);
+      }
+
+      async function sendLocation() {
+        const postal = await api(`/postal-codes/${document.getElementById("postal-code").value}`);
+        await api("/driver/me/location", {
+          method: "POST",
+          body: JSON.stringify({
+            latitude: Number(postal.latitude),
+            longitude: Number(postal.longitude),
+            accuracy_meters: Number(document.getElementById("accuracy").value)
+          })
+        });
+        setStatus(`Location update sent for postal code ${postal.postal_code}.`);
+      }
+
+      async function updateTrip(status) {
+        await api("/driver/me/trip/status", {
+          method: "POST",
+          body: JSON.stringify({ status })
+        });
+        await refreshHome();
+        setStatus(`Trip moved to ${status}.`);
+      }
+
+      async function reportIssue() {
+        await api("/driver/me/issue", {
+          method: "POST",
+          body: JSON.stringify({
+            issue_type: document.getElementById("issue-type").value,
+            level: document.getElementById("issue-level").value,
+            message: document.getElementById("issue-message").value
+          })
+        });
+        document.getElementById("issue-message").value = "";
+        await refreshHome();
+        setStatus("Operational alert sent.");
+      }
+
+      document.getElementById("login-btn").addEventListener("click", async () => {
+        try {
+          await login();
+          await refreshHome();
+        } catch (error) {
+          setStatus(error.message, true);
+        }
+      });
+
+      document.getElementById("refresh-btn").addEventListener("click", async () => {
+        try {
+          await refreshHome();
+          setStatus("Driver view refreshed.");
+        } catch (error) {
+          if (String(error.message).includes("missing or invalid authentication token")) {
+            clearDriverSession();
+            setStatus("Driver session expired. Please log in again.", true);
+            return;
+          }
+          setStatus(error.message, true);
+        }
+      });
+
+      document.getElementById("online-btn").addEventListener("click", async () => {
+        try {
+          await setAvailability("online");
+        } catch (error) {
+          setStatus(error.message, true);
+        }
+      });
+
+      document.getElementById("offline-btn").addEventListener("click", async () => {
+        try {
+          await setAvailability("offline");
+        } catch (error) {
+          setStatus(error.message, true);
+        }
+      });
+
+      document.getElementById("location-btn").addEventListener("click", async () => {
+        try {
+          await sendLocation();
+        } catch (error) {
+          setStatus(error.message, true);
+        }
+      });
+
+      document.querySelectorAll("[data-status]").forEach((button) => {
+        button.addEventListener("click", async () => {
+          try {
+            await updateTrip(button.dataset.status);
+          } catch (error) {
+            setStatus(error.message, true);
+          }
+        });
+      });
+
+      document.getElementById("issue-btn").addEventListener("click", async () => {
+        try {
+          await reportIssue();
+        } catch (error) {
+          setStatus(error.message, true);
+        }
+      });
+
+      if (state.token) {
+        refreshHome()
+          .then(() => setStatus("Existing driver session restored."))
+          .catch((error) => {
+            if (String(error.message).includes("missing or invalid authentication token")) {
+              clearDriverSession();
+              setStatus("Saved driver session expired. Please log in again.", true);
+              return;
+            }
+            setStatus(error.message, true);
+          });
+      }
+    </script>
+  </body>
+</html>
